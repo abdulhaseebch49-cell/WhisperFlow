@@ -1,0 +1,48 @@
+WhisperFlow 1.11 for Apple Silicon Macs • macOS 13 or later
+
+Updating from an earlier version? Finish any recording, save your transcript, and quit the old app before opening 1.11. Already downloaded voice models are reused.
+
+1. Move WhisperFlow.app into Applications and double-click it.
+2. Choose Base (fast), Small (balanced), or Turbo (larger download).
+   Click Download model while connected to the internet. The app installs its
+   own Python runtime, faster-whisper, and the selected multilingual model.
+   No Homebrew, Terminal commands, subscription, or account are needed.
+   If macOS asks you to review this locally signed app, use System Settings
+   → Privacy & Security → Open Anyway after trying to open it.
+3. Choose Urdu, Hindi, English or Auto-detect. Click Record voice, allow the
+   microphone, speak, then click Stop & transcribe. Text appears after stopping.
+   Edit, copy, or save it with Save .txt. Save any work before quitting.
+4. For another app, open its text field and press Control + Option + Space.
+   Speak, then press the shortcut again. The menu-bar REC indicator turns off.
+   With direct insertion off, press Command + V to paste the latest dictation.
+   To insert automatically, enable “Insert at cursor” and grant Accessibility
+   to WhisperFlow. If the destination or focus changes, or the field rejects
+   insertion, your text is copied instead. Use ordinary editable text fields.
+5. For English on a Mac with Apple on-device English installed, select
+   Built-in · English to use the system engine without downloading Whisper.
+   Allow Speech Recognition when asked. If the system engine is unavailable,
+   choose Base and download it instead.
+
+The app warms the selected model as it opens and reuses it between recordings.
+For clips up to 18 seconds with Urdu, English or Hindi selected, the app skips
+excess padding during recognition. It also raises the level of quiet recordings.
+It tries Apple GPU acceleration and falls back to CPU when required.
+For spoken Urdu, choose Urdu explicitly. Turbo uses more memory and takes
+longer to download. Base favors short turnaround on limited hardware.
+
+The first download for each Whisper model needs internet. Recording and
+transcription run on this Mac. Audio is stored in a temporary WAV file during
+transcription and removed when the operation finishes. An unexpected system
+shutdown may leave a temporary recording. The transcript is held in memory.
+Dictation from another app can replace your clipboard. Closing the window
+leaves the shortcut active. Command + Q quits WhisperFlow.
+
+If setup is interrupted, click Download model again. Downloads are cached under
+~/Library/Application Support/WhisperFlow. Turbo can take several GB including
+the runtime, model, and temporary downloads. Choose Small for clearer results
+with Urdu, or Base if storage or speed matters more.
+
+The Source folder contains the native interface, dictation engine integration
+and build script. Rebuilding needs Apple Command Line Tools. The supplied
+application is already compiled.
+For narration, click PDF or Text to Audio, import a PDF (scanned pages use offline OCR) or paste text, choose a reading voice, then Listen or Save audio.
