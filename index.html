@@ -48,8 +48,8 @@ file.onchange=async()=>{
         let pageText=data.items.map(item=>(item.str||'')+(item.hasEOL?'\n':' ')).join('');
         if(!pageText.trim()){
           status.textContent='Recognizing scanned page '+i+' of '+doc.numPages+'…';
-          const {createWorker}=await import('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.esm.min.js');
-          ocr??=await createWorker(({ 'ur-PK':'urd','hi-IN':'hin' })[el('lang').value]||'eng');
+          const {default:Tesseract}=await import('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.esm.min.js');
+          ocr??=await Tesseract.createWorker(({ 'ur-PK':'urd','hi-IN':'hin' })[el('lang').value]||'eng');
           const view=page.getViewport({scale:1.7}), canvas=document.createElement('canvas');
           canvas.width=Math.ceil(view.width);canvas.height=Math.ceil(view.height);
           await page.render({canvasContext:canvas.getContext('2d'),viewport:view}).promise;
