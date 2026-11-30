@@ -69,7 +69,7 @@ file.onchange=async()=>{
 };
 play.onclick=()=>{
   reset();
-  const text=words.value.trim();if(!text){status.textContent='Enter text or open a document first.';words.focus();return}
+  const text=words.value.trim();if(filter.value!=='all'&&!voice.value){status.textContent='Choose a voice or switch to All voices.';return}if(!text){status.textContent='Enter text or open a document first.';words.focus();return}
   const chunks=text.match(/[\s\S]{1,180}(?:\s+|$)|[\s\S]{1,180}/gu);
   const token=speechRun;
   function speak(i){
@@ -100,13 +100,15 @@ function controls(active){
   if(active){const started=Date.now();el('clock').value='00:00';timer=setInterval(()=>{const n=Math.floor((Date.now()-started)/1000);el('clock').value=String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')},500)}
 }
 function append(value){const text=value.trim();if(!text)return;if(!el('atCursor').checked){transcript.value+=(transcript.value.trim()?' ':'')+text;return}
- const start=transcript.selectionStart,end=transcript.selectionEnd;const prefix=start&&!/\s/.test(transcript.value[start-1])?' ':'';transcript.setRangeText(prefix+text,start,end,'end')}
+ const start=transcript.selectionStart,end=transcript.selectionEnd;const prefix=start&&!/\s/.test(transcript.value[start-1])?' ':'';const suffix=end<transcript.value.length&&/^[\p{L}\p{N}]/u.test(transcript.value.slice(end))?' ':'';transcript.setRangeText(prefix+text+suffix,start,end,'end')}
 language.onchange=()=>{if(language.value==='auto'&&engine.value==='browser')engine.value='local'};
 engine.onchange=()=>{if(engine.value==='browser'&&language.value==='auto')language.value='en-US'};
 document.addEventListener('keydown',e=>{if(!e.repeat&&e.ctrlKey&&e.altKey&&e.code==='Space'){e.preventDefault();record.click()}});
 let loadedModel='';
 
+let cancelStart=null;
 record.onclick=async()=>{
+  if(cancelStart){cancelStart();return}
   if(running){if(!ending){ending=true;record.disabled=true;finish()}return}
   reset();record.disabled=language.disabled=engine.disabled=true;note.textContent="Waiting for speech recognition and microphone permission…";let stream,ctx,processor,source;
   try{
@@ -114,9 +116,15 @@ record.onclick=async()=>{
       const session=new Recognition();session.lang=language.value;session.continuous=true;session.interimResults=true;
       session.onresult=e=>{let interim='';for(let i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal)append(e.results[i][0].transcript);else interim+=e.results[i][0].transcript}el('liveWords').textContent=interim};
       let error=false;
+      const cancel=()=>{
+        cancelStart=null;
+        session.onstart=session.onresult=session.onend=session.onerror=null;
+        try{session.abort()}finally{controls(false);el('liveWords').textContent='';note.textContent='Dictation cancelled.'}
+      };
+      cancelStart=cancel;record.disabled=false;record.textContent='Cancel microphone request';
       session.onerror=e=>{error=true;note.textContent='Dictation: '+e.error+'. Check microphone permission or choose Whisper Base.'};
-      session.onend=()=>{controls(false);el('liveWords').textContent='';if(!error)note.textContent='Dictation stopped.'};
-      session.onstart=()=>{controls(true);note.textContent='Listening…'};
+      session.onend=()=>{cancelStart=null;controls(false);el('liveWords').textContent='';if(!error)note.textContent='Dictation stopped.'};
+      session.onstart=()=>{cancelStart=null;controls(true);note.textContent='Listening…'};
       finish=()=>session.stop();session.start();return;
     }
     const id=({local:'Xenova/whisper-base',small:'Xenova/whisper-small',turbo:'onnx-community/whisper-large-v3-turbo'})[engine.value];note.textContent='Loading '+id.split('/')[1]+' on this device…';
@@ -132,12 +140,12 @@ record.onclick=async()=>{
       const result=await recognizerModel(pcm,{language:({'en-US':'english','ur-PK':'urdu','hi-IN':'hindi'})[language.value],task:'transcribe',chunk_length_s:30,stride_length_s:5});append(result.text);note.textContent=result.text.trim()?'Transcript ready.':'No speech detected.'}
       catch(e){note.textContent=e.message}finally{controls(false)}};
     controls(true);note.textContent='Listening on this device…';
-  }catch(e){stream?.getTracks().forEach(t=>t.stop());if(ctx&&ctx.state!=='closed')await ctx.close();controls(false);note.textContent='Could not start dictation: '+e.message}
+  }catch(e){cancelStart=null;stream?.getTracks().forEach(t=>t.stop());if(ctx&&ctx.state!=='closed')await ctx.close();controls(false);note.textContent='Could not start dictation: '+e.message}
 };
 el('copy').onclick=async()=>{try{if(!transcript.value.trim())throw Error('Add a transcript first.');await navigator.clipboard.writeText(transcript.value);note.textContent='Transcript copied.'}catch(e){note.textContent=e.message}};
 el('saveTranscript').onclick=()=>{if(!transcript.value.trim()){note.textContent='Add a transcript first.';return}const url=URL.createObjectURL(new Blob([transcript.value],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='Transcript.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 el('send').onclick=()=>{if(!transcript.value.trim()){note.textContent='Add a transcript first.';return}words.value+=(words.value?'\n\n':'')+transcript.value;words.dispatchEvent(new Event('input'));words.focus();status.textContent='Transcript added.'};
-el('preview').onclick=()=>{if(!synth)return;reset();const sample=new SpeechSynthesisUtterance(words.value.trim().slice(0,100)||'Welcome to WhisperFlow.');sample.voice=voices.find(v=>v.voiceURI===voice.value)||null;sample.rate=Number(el('rate').value);synth.speak(sample)};
+el('preview').onclick=()=>{if(!synth)return;if(filter.value!=='all'&&!voice.value){status.textContent='Choose a voice or switch to All voices.';return}reset();const sample=new SpeechSynthesisUtterance(words.value.trim().slice(0,100)||'Welcome to WhisperFlow.');sample.voice=voices.find(v=>v.voiceURI===voice.value)||null;sample.rate=Number(el('rate').value);synth.speak(sample)};
 el('wav').onclick=async()=>{
  const text=words.value.trim(),button=el('wav');if(!text||/[^\x00-\x7f]/.test(text.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[’‘“”–—…]/g,''))){status.textContent='Enter English text for WAV export. The Mac app exports installed reading voices.';return}
  button.disabled=true;try{
