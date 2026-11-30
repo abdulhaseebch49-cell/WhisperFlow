@@ -1,0 +1,70 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>WhisperFlow · Document reader</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f4ed;color:#183b36;font:16px system-ui,sans-serif}header,main{max-width:940px;margin:auto;padding:24px}header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #c8d2c7}header strong{font-size:22px}a,button,.upload{color:inherit;font:inherit;cursor:pointer}a{font-weight:650}h1{font:clamp(40px,8vw,76px)/1.04 Georgia,serif;letter-spacing:-.045em;margin:34px 0 12px}p{line-height:1.55}section{background:white;border:1px solid #ccd5ce;border-radius:18px;padding:clamp(16px,4vw,34px);margin:26px 0}h2{margin:0;font-size:22px}.row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}textarea{width:100%;height:220px;padding:16px;border:1px solid #aabbb1;border-radius:10px;margin:10px 0 18px;font:17px/1.6 Georgia,serif}button,select,input[type=file]{max-width:100%;padding:9px;border:1px solid #aabbb1;border-radius:8px;background:#fff}button:disabled{opacity:.5;cursor:default}#play{background:#175549;color:white;padding:10px 24px}label{display:block;font-weight:600}#status{min-height:24px;color:#37594e}article{white-space:pre-wrap}select{max-width:min(280px,100%)}
+</style><header><strong>WhisperFlow</strong><a href="https://github.com/abdulhaseebch49-cell/WhisperFlow/raw/refs/heads/main/WhisperFlow-Mac-1.11.zip">Download for Mac ↓</a></header><main><h1>Listen to your documents.</h1><p>Open a text-based PDF or TXT file, or paste the words you want to hear.</p><section><h2>Document reader</h2><p><label for="file">Open a document</label><input id="file" type="file" accept=".pdf,.txt,application/pdf,text/plain"></p><label for="words">Reader text</label><textarea id="words" placeholder="Paste or type your text here…"></textarea><div class="row"><label>Voice <select id="voice"><option>Device default</option></select></label><label>Speed <select id="rate"><option>0.75</option><option selected>1</option><option>1.25</option><option>1.5</option><option>2</option></select> ×</label></div><p class="row"><button id="play">▶ Read aloud</button><button id="pause" disabled>Pause</button><button id="stop" disabled>Stop</button></p><div role="status" id="status"></div></section></main>
+<script type="module">
+const el=id=>document.getElementById(id);
+const words=el('words'), file=el('file'), play=el('play'), pause=el('pause'), stop=el('stop'), voice=el('voice'), status=el('status');
+const synth=window.speechSynthesis;
+let revision=0, speechRun=0, current, voices=[];
+function reset(){
+  speechRun++;
+  synth?.cancel();
+  play.disabled=!synth;
+  pause.disabled=stop.disabled=true;
+  pause.textContent='Pause';
+}
+function listVoices(){
+  const selected=voice.value;
+  voices=synth.getVoices();
+  voice.replaceChildren(new Option('Device default',''),...voices.map(v=>new Option(v.name+' · '+v.lang,v.voiceURI)));
+  voice.value=selected;
+}
+if(synth){listVoices();synth.addEventListener('voiceschanged',listVoices)}else{reset();status.textContent='Read aloud requires a browser with speech synthesis.'}
+words.oninput=()=>{revision++;reset();status.textContent=''};
+file.onchange=async()=>{
+  const f=file.files[0]; if(!f)return;
+  const version=++revision; reset();status.textContent='Opening '+f.name+'…';
+  let doc;
+  try{
+    let value;
+    if(/\.pdf$/i.test(f.name)){
+      const base='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/';
+      const pdf=await import(base+'pdf.min.mjs');
+      pdf.GlobalWorkerOptions.workerSrc=base+'pdf.worker.min.mjs';
+      doc=await pdf.getDocument({data:await f.arrayBuffer(),isEvalSupported:false}).promise;
+      const pages=[];
+      for(let i=1;i<=doc.numPages;i++){
+        if(version!==revision)return;
+        const page=await doc.getPage(i), data=await page.getTextContent();
+        pages.push(data.items.map(item=>(item.str||'')+(item.hasEOL?'\n':' ')).join(''));
+        page.cleanup();
+      }
+      value=pages.join('\n\n');
+    }else if(/\.txt$/i.test(f.name)){value=await f.text()}else{throw Error('Choose a PDF or TXT file.')}
+    if(version!==revision)return;
+    words.value=value;status.textContent=value.trim()?f.name+' is ready.':'No readable text found. Scanned PDFs need OCR first.';
+  }catch(e){if(version===revision)status.textContent='Could not open this document. '+e.message}
+  finally{if(doc)await doc.destroy();if(version===revision)file.value=''}
+};
+play.onclick=()=>{
+  reset();
+  const text=words.value.trim();if(!text){status.textContent='Enter text or open a document first.';words.focus();return}
+  const chunks=text.match(/[\s\S]{1,180}(?:\s+|$)|[\s\S]{1,180}/gu);
+  const token=speechRun;
+  function speak(i){
+    if(token!==speechRun)return;
+    if(i===chunks.length){reset();status.textContent='Finished reading.';return}
+    current=new SpeechSynthesisUtterance(chunks[i]);
+    const selected=voices.find(v=>v.voiceURI===voice.value);
+    if(selected){current.voice=selected;current.lang=selected.lang}
+    current.rate=Number(el('rate').value);
+    current.onend=()=>speak(i+1);
+    current.onerror=()=>{if(token===speechRun){reset();status.textContent='Playback stopped. Try another device voice.'}};
+    synth.speak(current);
+  }
+  play.disabled=true;pause.disabled=stop.disabled=false;status.textContent='Reading aloud…';speak(0);
+};
+pause.onclick=()=>{if(synth.paused){synth.resume();pause.textContent='Pause';status.textContent='Reading aloud…'}else{synth.pause();pause.textContent='Resume';status.textContent='Paused.'}};
+stop.onclick=()=>{reset();status.textContent='Stopped.'};
+</script></html>
