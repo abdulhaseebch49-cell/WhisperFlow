@@ -91,6 +91,7 @@ stop.onclick=()=>{reset();status.textContent='Stopped.'};
 
 const transcript=el('transcript'), record=el('record'), note=el('micStatus'), engine=el('engine'), language=el('lang');
 const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+try{if(sessionStorage.getItem('whisperflow.localFallback')==='1')engine.value='local'}catch{}
 if(!Recognition){engine.value='local';engine.options[0].disabled=true}
 let running=false,ending=false,finish, timer, recognizerModel;
 function controls(active){
@@ -102,7 +103,7 @@ function controls(active){
 function append(value){const text=value.trim();if(!text)return;if(!el('atCursor').checked){transcript.value+=(transcript.value.trim()?' ':'')+text;return}
  const start=transcript.selectionStart,end=transcript.selectionEnd;const prefix=start&&!/\s/.test(transcript.value[start-1])?' ':'';const suffix=end<transcript.value.length&&/^[\p{L}\p{N}]/u.test(transcript.value.slice(end))?' ':'';transcript.setRangeText(prefix+text+suffix,start,end,'end')}
 language.onchange=()=>{if(language.value==='auto'&&engine.value==='browser')engine.value='local'};
-engine.onchange=()=>{if(engine.value==='browser'&&language.value==='auto')language.value='en-US'};
+engine.onchange=()=>{try{sessionStorage.removeItem('whisperflow.localFallback')}catch{}if(engine.value==='browser'&&language.value==='auto')language.value='en-US'};
 document.addEventListener('keydown',e=>{if(!e.repeat&&e.ctrlKey&&e.altKey&&e.code==='Space'){e.preventDefault();record.click()}});
 let loadedModel='';
 
@@ -122,13 +123,26 @@ record.onclick=async()=>{
         try{session.abort()}finally{controls(false);el('liveWords').textContent='';note.textContent='Dictation cancelled.'}
       };
       cancelStart=cancel;record.disabled=false;record.textContent='Cancel microphone request';
-      session.onerror=e=>{error=true;note.textContent='Dictation: '+e.error+'. Check microphone permission or choose Whisper Base.'};
+      session.onerror=e=>{
+        error=true;
+        if(e.error==='network'){
+          engine.value='local';
+          try{sessionStorage.setItem('whisperflow.localFallback','1')}catch{}
+          note.textContent='Browser speech service is unavailable. Whisper Base selected. Press Start dictation and repeat your words. The first model download needs internet.';
+        }else if(e.error==='not-allowed'||e.error==='audio-capture'){
+          note.textContent='Microphone unavailable. Allow microphone access or select a working input, then try again.';
+        }else if(e.error==='no-speech'){
+          note.textContent='No speech detected. Start again and speak after Listening appears.';
+        }else{note.textContent='Dictation stopped: '+e.error}
+      };
       session.onend=()=>{cancelStart=null;controls(false);el('liveWords').textContent='';if(!error)note.textContent='Dictation stopped.'};
       session.onstart=()=>{cancelStart=null;controls(true);note.textContent='Listening…'};
       finish=()=>session.stop();session.start();return;
     }
     const id=({local:'Xenova/whisper-base',small:'Xenova/whisper-small',turbo:'onnx-community/whisper-large-v3-turbo'})[engine.value];note.textContent='Loading '+id.split('/')[1]+' on this device…';
-    const {pipeline}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.2');
+    const {pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.2/dist/transformers.min.js');
+    env.allowLocalModels=false;
+    if(env.backends.onnx.wasm)env.backends.onnx.wasm.numThreads=1;
     if(loadedModel!==id){await recognizerModel?.dispose();recognizerModel=null;loadedModel='';recognizerModel=await pipeline('automatic-speech-recognition',id,{device:'wasm',dtype:engine.value==='turbo'?'q4':'q8'});loadedModel=id}
     stream=await navigator.mediaDevices.getUserMedia({audio:true});ctx=new AudioContext({sampleRate:16000});await ctx.resume();
     source=ctx.createMediaStreamSource(stream);processor=ctx.createScriptProcessor(4096,1,1);const samples=[];
